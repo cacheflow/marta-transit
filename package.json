@@ -7,7 +7,7 @@
   "type": "module",
   "main": "./dist/app.js",
   "scripts": {
-    "test": "node --test test/*.test.ts",
+    "test": "vitest run",
     "build": "node scripts/clean.mjs && tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.test.json",
     "check": "npm run typecheck && npm test && npm run build",
@@ -21,12 +21,9 @@
     "protobufjs": "^8.8.0"
   },
   "devDependencies": {
-    "@types/jest": "^30.0.0",
     "@types/node": "^26.4.1",
-    "jest": "^30.5.1",
-    "ts-jest": "^29.4.12",
     "typescript": "^7.0.2",
-    "vitest": "^5.0.0"
+    "vitest": "^5.1.2"
   },
   "engines": {
     "node": ">=24"
