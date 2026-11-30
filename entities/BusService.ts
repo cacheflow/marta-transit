@@ -22,7 +22,6 @@ export default class BusService {
     const gtfsData = await this.getGtfsData(BUS_VEHICLE_POSITIONS_URL);
     if (routeId) {
       gtfsData.entity = gtfsData.entity.filter((el) => el.vehicle?.trip?.routeId === routeId);
-      return gtfsData;
     }
     return gtfsData;
   }

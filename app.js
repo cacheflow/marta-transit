@@ -1,12 +1,16 @@
 import "dotenv/config";
 import GtfsRealtimeBindings from "gtfs-realtime-bindings";
 const BASE_URL = "https://developer.itsmarta.com";
+
 const TRAIN_URL =
   "https://developerservices.itsmarta.com:18096/itsmarta/railrealtimearrivals/developerservices/traindata";
-const BUS_VEHICLE_POSITIONS_URL =
+
+  const BUS_VEHICLE_POSITIONS_URL =
   "https://gtfs-rt.itsmarta.com/TMGTFSRealTimeWebService/vehicle/vehiclepositions.pb";
-const BUS_TRIP_UPDATES_URL =
+
+  const BUS_TRIP_UPDATES_URL =
   "https://gtfs-rt.itsmarta.com/TMGTFSRealTimeWebService/tripupdate/tripupdates.pb";
+
 const MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
 
 export class Bus {
