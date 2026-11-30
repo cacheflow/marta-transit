@@ -1,25 +1,24 @@
-import assert from "node:assert/strict";
-import { afterEach, beforeEach, mock, test } from "node:test";
 import { spawnSync } from "node:child_process";
-import type { Mock } from "node:test";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { MockInstance } from "vitest";
 import GtfsRealtimeBindings from "gtfs-realtime-bindings";
 import { Marta, BusService, TrainService } from "../app.ts";
 import type { TrainArrival } from "../app.ts";
 
 const { FeedMessage } = GtfsRealtimeBindings.transit_realtime;
 let originalKey: string | undefined;
-let fetchMock: Mock<typeof fetch>;
+let fetchMock: MockInstance<typeof fetch>;
 
 beforeEach(() => {
   originalKey = process.env.MARTA_API_KEY;
   process.env.MARTA_API_KEY = "test-key";
-  fetchMock = mock.method(globalThis, "fetch", async () => {
+  fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
     throw new Error("Unexpected request");
   });
 });
 
 afterEach(() => {
-  mock.restoreAll();
+  vi.restoreAllMocks();
   if (originalKey === undefined) delete process.env.MARTA_API_KEY;
   else process.env.MARTA_API_KEY = originalKey;
 });
@@ -37,6 +36,7 @@ const train: TrainArrival = {
   IS_REALTIME: "true",
   DELAY: "T582S",
 };
+
 function respondWithFeed(
   entity: GtfsRealtimeBindings.transit_realtime.IFeedEntity[],
 ) {
@@ -44,7 +44,7 @@ function respondWithFeed(
     header: { gtfsRealtimeVersion: "2.0" },
     entity,
   }).finish();
-  fetchMock.mock.mockImplementation(
+  fetchMock.mockImplementation(
     async () => new Response(Uint8Array.from(bytes)),
   );
 }
@@ -64,19 +64,21 @@ test("importing the entry point performs no requests or dotenv loading", () => {
     ],
     { encoding: "utf8" },
   );
-  assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stdout, "");
+  expect(result.status, result.stderr).toBe(0);
+  expect(result.stdout).toBe("");
 });
+
 test("constructor captures the environment key, supports overrides, and never fetches", () => {
   const client = new Marta();
   process.env.MARTA_API_KEY = "changed";
-  assert.equal(client.apiKey, "test-key");
-  assert.equal(client.trains.apiKey, "test-key");
-  assert.equal(new Marta({ apiKey: "override" }).trains.apiKey, "override");
-  assert.ok(client.buses instanceof BusService);
-  assert.ok(client.trains instanceof TrainService);
-  assert.equal(fetchMock.mock.callCount(), 0);
+  expect(client.apiKey).toBe("test-key");
+  expect(client.trains.apiKey).toBe("test-key");
+  expect(new Marta({ apiKey: "override" }).trains.apiKey).toBe("override");
+  expect(client.buses).toBeInstanceOf(BusService);
+  expect(client.trains).toBeInstanceOf(TrainService);
+  expect(fetchMock).not.toHaveBeenCalled();
 });
+
 test("bus positions decode real protobuf bytes and preserve fields and feed order", async () => {
   delete process.env.MARTA_API_KEY;
   respondWithFeed([
@@ -98,17 +100,39 @@ test("bus positions decode real protobuf bytes and preserve fields and feed orde
     },
   ]);
   const feed = await new Marta().buses.getPositions();
-  assert.ok(feed instanceof FeedMessage);
-  assert.deepEqual(
-    feed.entity.map((e) => e.id),
-    ["first", "second"],
-  );
-  assert.equal(feed.entity[0].vehicle?.trip?.directionId, 0);
-  assert.equal(feed.entity[0].vehicle?.position?.latitude, 33.75);
-  assert.equal(Number(feed.entity[0].vehicle?.timestamp), 1788560400);
-  const [url, options] = fetchMock.mock.calls[0].arguments;
-  assert.match(String(url), /vehicle\/vehiclepositions.pb$/);
-  assert.equal(new Headers(options?.headers).has("Authorization"), false);
+  expect(feed).toBeInstanceOf(FeedMessage);
+  expect(feed.entity.map((e) => e.id)).toEqual(["first", "second"]);
+  expect(feed.entity[0].vehicle?.trip?.directionId).toBe(0);
+  expect(feed.entity[0].vehicle?.position?.latitude).toBe(33.75);
+  expect(Number(feed.entity[0].vehicle?.timestamp)).toBe(1788560400);
+  const [url, options] = fetchMock.mock.calls[0];
+  expect(String(url)).toMatch(/vehicle\/vehiclepositions.pb$/);
+  expect(new Headers(options?.headers).has("Authorization")).toBe(false);
+});
+
+test("bus positions are returned based on routeId", async () => {
+  delete process.env.MARTA_API_KEY;
+  respondWithFeed([
+    {
+      id: "first",
+      vehicle: {
+        trip: { tripId: "T1", routeId: "3", directionId: 0 },
+        position: { latitude: 33.75, longitude: -84.5, bearing: 90 },
+        timestamp: 1788560400,
+        vehicle: { id: "2417" },
+      },
+    },
+    {
+      id: "second",
+      vehicle: {
+        trip: { tripId: "T2" },
+        position: { latitude: 33.5, longitude: -84.25 },
+      },
+    },
+  ]);
+  const feed = await new Marta().buses.getPositions({ routeId: "3" });
+  expect(feed).toBeInstanceOf(FeedMessage);
+  expect(feed.entity.map((e) => e.vehicle?.trip?.routeId)[0]).toBe("3");
 });
 
 test("trip snapshots preserve canceled trips and original stop events", async () => {
@@ -133,66 +157,70 @@ test("trip snapshots preserve canceled trips and original stop events", async ()
     },
   ]);
   const feed = await new BusService().getTrips();
-  assert.equal(feed.entity.length, 2);
-  assert.equal(feed.entity[0].tripUpdate?.trip.scheduleRelationship, 3);
-  assert.equal(
+  expect(feed.entity).toHaveLength(2);
+  expect(feed.entity[0].tripUpdate?.trip.scheduleRelationship).toBe(3);
+  expect(
     Number(feed.entity[1].tripUpdate?.stopTimeUpdate?.[0].departure?.time),
-    1788560410,
-  );
-  assert.match(
-    String(fetchMock.mock.calls[0].arguments[0]),
+  ).toBe(1788560410);
+  expect(String(fetchMock.mock.calls[0][0])).toMatch(
     /tripupdate\/tripupdates.pb$/,
   );
 });
-  test(`getPositions returns an empty feed without inventing entities`, async () => {
-    respondWithFeed([]);
-    assert.deepEqual((await new BusService().getPositions()).entity, []);
-  });
-  test(`getTrips returns an empty feed without inventing entities`, async () => {
-    respondWithFeed([]);
-    assert.deepEqual((await new BusService().getTrips()).entity, []);
-  });
 
-  test(`getTrips rejects malformed protobuf`, async () => {
-    fetchMock.mock.mockImplementation(
-      async () => new Response(new Uint8Array([0x0a, 0x05, 0x01])),
-    );
-    await assert.rejects(new BusService().getTrips());
-  });
+test("getPositions returns an empty feed without inventing entities", async () => {
+  respondWithFeed([]);
+  expect((await new BusService().getPositions()).entity).toEqual([]);
+});
 
-  test(`getPositions rejects malformed protobuf`, async () => {
-    fetchMock.mock.mockImplementation(
-      async () => new Response(new Uint8Array([0x0a, 0x05, 0x01])),
-    );
-    await assert.rejects(new BusService().getPositions());
-  });
+test("getTrips returns an empty feed without inventing entities", async () => {
+  respondWithFeed([]);
+  expect((await new BusService().getTrips()).entity).toEqual([]);
+});
+
+test("getTrips rejects malformed protobuf", async () => {
+  fetchMock.mockImplementation(
+    async () => new Response(new Uint8Array([0x0a, 0x05, 0x01])),
+  );
+  await expect(new BusService().getTrips()).rejects.toThrow();
+});
+
+test("getPositions rejects malformed protobuf", async () => {
+  fetchMock.mockImplementation(
+    async () => new Response(new Uint8Array([0x0a, 0x05, 0x01])),
+  );
+  await expect(new BusService().getPositions()).rejects.toThrow();
+});
 
 test("train arrivals retain original strings and extra fields and use documented authentication", async () => {
-  fetchMock.mock.mockImplementation(async () => Response.json([train]));
+  fetchMock.mockImplementation(async () => Response.json([train]));
   const key = "key&with?characters";
-  assert.deepEqual(await new Marta({ apiKey: key }).trains.getArrivals(), [train]);
-  const [input, options] = fetchMock.mock.calls[0].arguments;
+  expect(await new Marta({ apiKey: key }).trains.getArrivals()).toEqual([
+    train,
+  ]);
+  const [input, options] = fetchMock.mock.calls[0];
   const url = new URL(String(input));
-  assert.equal(url.protocol, "https:");
-  assert.equal(url.searchParams.get("apiKey"), key);
-  assert.equal(url.searchParams.size, 1);
-  assert.equal(new Headers(options?.headers).get("Accept"), "application/json");
+  expect(url.protocol).toBe("https:");
+  expect(url.searchParams.get("apiKey")).toBe(key);
+  expect(url.searchParams.size).toBe(1);
+  expect(new Headers(options?.headers).get("Accept")).toBe("application/json");
 });
 
 test("train queries require a key, while bus-only clients do not", async () => {
   delete process.env.MARTA_API_KEY;
-  await assert.rejects(new Marta().trains.getArrivals(), /API key is required/);
-  await assert.rejects(
-    new TrainService({ apiKey: "  " }).getArrivals(),
+  await expect(new Marta().trains.getArrivals()).rejects.toThrow(
     /API key is required/,
   );
-  assert.equal(fetchMock.mock.callCount(), 0);
+  await expect(
+    new TrainService({ apiKey: "  " }).getArrivals(),
+  ).rejects.toThrow(/API key is required/);
+  expect(fetchMock).not.toHaveBeenCalled();
 });
 
 test("empty rail response is valid", async () => {
-  fetchMock.mock.mockImplementation(async () => Response.json([]));
-  assert.deepEqual(await new TrainService().getArrivals(), []);
+  fetchMock.mockImplementation(async () => Response.json([]));
+  expect(await new TrainService().getArrivals()).toEqual([]);
 });
+
 for (const payload of [
   { error: "bad key" },
   [null],
@@ -200,14 +228,14 @@ for (const payload of [
   [{}],
 ]) {
   test(`rejects invalid rail response: ${JSON.stringify(payload)}`, async () => {
-    fetchMock.mock.mockImplementation(async () => Response.json(payload));
-    await assert.rejects(new TrainService().getArrivals(), TypeError);
+    fetchMock.mockImplementation(async () => Response.json(payload));
+    await expect(new TrainService().getArrivals()).rejects.toThrow(TypeError);
   });
 }
 
 test("malformed rail JSON is rejected", async () => {
-  fetchMock.mock.mockImplementation(async () => new Response("{invalid"));
-  await assert.rejects(new TrainService().getArrivals(), SyntaxError);
+  fetchMock.mockImplementation(async () => new Response("{invalid"));
+  await expect(new TrainService().getArrivals()).rejects.toThrow(SyntaxError);
 });
 
 for (const [name, query, duration] of [
@@ -216,48 +244,43 @@ for (const [name, query, duration] of [
   ["trips", (m: Marta) => m.buses.getTrips(), 20000],
 ] as const) {
   test(`${name} creates a new timeout per request`, async () => {
-    const timeout = mock.method(
-      AbortSignal,
-      "timeout",
-      () => new AbortController().signal,
-    );
-    if (name === "trains")
-      fetchMock.mock.mockImplementation(async () => Response.json([]));
-    else respondWithFeed([]);
+    const timeout = vi
+      .spyOn(AbortSignal, "timeout")
+      .mockImplementation(() => new AbortController().signal);
+    if (name === "trains") {
+      fetchMock.mockImplementation(async () => Response.json([]));
+    } else {
+      respondWithFeed([]);
+    }
     const client = new Marta();
-    assert.equal(timeout.mock.callCount(), 0);
+    expect(timeout).not.toHaveBeenCalled();
     await query(client);
     await query(client);
-    assert.deepEqual(
-      timeout.mock.calls.map((c) => c.arguments),
-      [[duration], [duration]],
-    );
-    assert.notEqual(
-      fetchMock.mock.calls[0].arguments[1]?.signal,
-      fetchMock.mock.calls[1].arguments[1]?.signal,
+    expect(timeout.mock.calls).toEqual([[duration], [duration]]);
+    expect(fetchMock.mock.calls[0][1]?.signal).not.toBe(
+      fetchMock.mock.calls[1][1]?.signal,
     );
   });
+
   test(`${name} rejects non-success responses without echoing response bodies`, async () => {
-    fetchMock.mock.mockImplementation(
+    fetchMock.mockImplementation(
       async () => new Response("test-key", { status: 503 }),
     );
-    await assert.rejects(
-      query(new Marta()),
-      (error) =>
-        error instanceof Error &&
-        /503/.test(error.message) &&
-        !error.message.includes("test-key"),
-    );
+    const error = await query(new Marta()).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toMatch(/503/);
+    expect((error as Error).message).not.toContain("test-key");
   });
+
   for (const error of [
     new TypeError("Network failure"),
     new DOMException("Timed out", "TimeoutError"),
   ]) {
     test(`${name} propagates ${error.name}`, async () => {
-      fetchMock.mock.mockImplementation(async () => {
+      fetchMock.mockImplementation(async () => {
         throw error;
       });
-      await assert.rejects(query(new Marta()), (actual) => actual === error);
+      await expect(query(new Marta())).rejects.toBe(error);
     });
   }
 }

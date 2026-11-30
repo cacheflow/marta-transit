@@ -5,7 +5,8 @@ export type BusFeed = GtfsRealtimeBindings.transit_realtime.FeedMessage;
 
 const BUS_VEHICLE_POSITIONS_URL =
   "https://gtfs-rt.itsmarta.com/TMGTFSRealTimeWebService/vehicle/vehiclepositions.pb";
-const BUS_TRIP_UPDATES_URL =
+
+  const BUS_TRIP_UPDATES_URL =
   "https://gtfs-rt.itsmarta.com/TMGTFSRealTimeWebService/tripupdate/tripupdates.pb";
 
 export default class BusService {
@@ -15,8 +16,15 @@ export default class BusService {
   }
 
   /** Returns the complete vehicle-position snapshot. No API key is needed. */
-  async getPositions(): Promise<BusFeed> {
-    return this.getGtfsData(BUS_VEHICLE_POSITIONS_URL);
+  async getPositions({
+    routeId
+  }: { routeId?: string } = {}): Promise<BusFeed> {
+    const gtfsData = await this.getGtfsData(BUS_VEHICLE_POSITIONS_URL);
+    if (routeId) {
+      gtfsData.entity = gtfsData.entity.filter((el) => el.vehicle?.trip?.routeId === routeId);
+      return gtfsData;
+    }
+    return gtfsData;
   }
 
   private async getGtfsData(url: string): Promise<BusFeed> {
