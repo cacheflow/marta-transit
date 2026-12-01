@@ -1,7 +1,9 @@
 import { Marta } from '../dist/app.js';
 
 const marta = new Marta();
-const positions = await marta.buses.getBusVehiclePositions();
+const positions = await marta.buses.getBusVehiclePositions({
+    occupancyStatus: 'MANY_SEATS_AVAILABLE'
+});
 
 const trips = await marta.buses.getBusTrips();
 console.log(`Trip updates: ${trips.entity.length}`);

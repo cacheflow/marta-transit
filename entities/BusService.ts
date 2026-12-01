@@ -1,5 +1,6 @@
-import GtfsRealtimeBindings from "gtfs-realtime-bindings";
 
+import GtfsRealtimeBindings from "gtfs-realtime-bindings";
+import type {OccupancyStatus} from "../types/index.js";
 /** A decoded GTFS Realtime snapshot, with protobuf fields preserved. */
 export type BusFeed = GtfsRealtimeBindings.transit_realtime.FeedMessage;
 
@@ -17,12 +18,24 @@ export default class BusService {
 
   /** Returns the complete vehicle-position snapshot. No API key is needed. */
   async getPositions({
-    routeId
-  }: { routeId?: string } = {}): Promise<BusFeed> {
+    routeId,
+    occupancyStatus,
+  }: { routeId?: string; occupancyStatus?: OccupancyStatus } = {}): Promise<BusFeed> {
     const gtfsData = await this.getGtfsData(BUS_VEHICLE_POSITIONS_URL);
+    let predicates = [];
+
     if (routeId) {
-      gtfsData.entity = gtfsData.entity.filter((el) => el.vehicle?.trip?.routeId === routeId);
+      predicates.push((el: any) => el.vehicle?.trip?.routeId === routeId);
     }
+    
+    if (occupancyStatus) {
+      predicates.push((el: any) => el.vehicle?.occupancyStatus === occupancyStatus);
+    }
+
+    if (predicates.length > 0) {
+      gtfsData.entity = gtfsData.entity.filter((el: any) => predicates.every((filter) => filter(el)));
+    }
+
     return gtfsData;
   }
 
