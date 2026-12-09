@@ -6,7 +6,7 @@ export type BusFeed = GtfsRealtimeBindings.transit_realtime.FeedMessage;
 const BUS_VEHICLE_POSITIONS_URL =
   "https://gtfs-rt.itsmarta.com/TMGTFSRealTimeWebService/vehicle/vehiclepositions.pb";
 
-  const BUS_TRIP_UPDATES_URL =
+const BUS_TRIP_UPDATES_URL =
   "https://gtfs-rt.itsmarta.com/TMGTFSRealTimeWebService/tripupdate/tripupdates.pb";
 
 export default class BusService {
@@ -17,12 +17,23 @@ export default class BusService {
 
   /** Returns the complete vehicle-position snapshot. No API key is needed. */
   async getPositions({
-    routeId
-  }: { routeId?: string } = {}): Promise<BusFeed> {
+    routeId,
+    vehicleId,
+  }: { routeId?: string; vehicleId?: string } = {}): Promise<BusFeed> {
     const gtfsData = await this.getGtfsData(BUS_VEHICLE_POSITIONS_URL);
+
     if (routeId) {
-      gtfsData.entity = gtfsData.entity.filter((el) => el.vehicle?.trip?.routeId === routeId);
+      gtfsData.entity = gtfsData.entity.filter(
+        (el) => el.vehicle?.trip?.routeId === routeId,
+      );
     }
+
+    if (vehicleId) {
+      gtfsData.entity = gtfsData.entity.filter(
+        (el) => el.vehicle?.vehicle?.id === vehicleId,
+      );
+    }
+
     return gtfsData;
   }
 
@@ -34,14 +45,16 @@ export default class BusService {
           "application/protobuf, application/protocol-buffer, application/octet-stream",
       },
     });
-    
+
     if (!response.ok) {
       throw new Error(`MARTA bus request failed (HTTP ${response.status})`);
     }
 
     const bytes = new Uint8Array(await response.arrayBuffer());
-    const feed = GtfsRealtimeBindings.transit_realtime.FeedMessage.decode(bytes);
-    const error = GtfsRealtimeBindings.transit_realtime.FeedMessage.verify(feed);
+    const feed =
+      GtfsRealtimeBindings.transit_realtime.FeedMessage.decode(bytes);
+    const error =
+      GtfsRealtimeBindings.transit_realtime.FeedMessage.verify(feed);
 
     if (error) {
       throw new TypeError(`Invalid MARTA bus feed: ${error}`);

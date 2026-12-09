@@ -1,6 +1,6 @@
 {
   "name": "marta-transit",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "TypeScript client for MARTA bus GTFS Realtime feeds and train arrivals.",
   "license": "ISC",
   "author": "",
