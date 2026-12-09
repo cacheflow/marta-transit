@@ -135,6 +135,33 @@ test("bus positions are returned based on routeId", async () => {
   expect(feed.entity.map((e) => e.vehicle?.trip?.routeId)[0]).toBe("3");
 });
 
+
+test("bus positions are returned based on vehicleId", async () => {
+  delete process.env.MARTA_API_KEY;
+  respondWithFeed([
+    {
+      id: "first",
+      vehicle: {
+        trip: { tripId: "T1", routeId: "3", directionId: 0 },
+        position: { latitude: 33.75, longitude: -84.5, bearing: 90 },
+        timestamp: 1788560400,
+        vehicle: { id: "2417" },
+      },
+    },
+    {
+      id: "second",
+      vehicle: {
+        trip: { tripId: "T2" },
+        position: { latitude: 33.5, longitude: -84.25 },
+      },
+    },
+  ]);
+  const feed = await new Marta().buses.getPositions({ vehicleId: "2417" });
+  expect(feed).toBeInstanceOf(FeedMessage);
+  expect(feed.entity.map((e) => e.vehicle?.vehicle?.id)[0]).toBe("2417");
+});
+
+
 test("trip snapshots preserve canceled trips and original stop events", async () => {
   respondWithFeed([
     {
